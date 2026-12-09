@@ -1,7 +1,7 @@
 name: q-kx-taq
 description: >-
   The kdb-x taq module parses NYSE TAQ psv files and persists result in kdb+ format.
-homepage: https://github.com/KxSystems/taq
+homepage: https://code.kx.com/kdb-x/modules/taq/overview.html
 namespace: kx.taq
 
 source:
