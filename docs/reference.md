@@ -18,14 +18,20 @@ This module uses the `OS` module, which recent KDB-X installers install by defau
 The module requires NYSE TAQ master, trade, and quote PSV files. These can be downloaded from the [NYSE FTP server](https://ftp.nyse.com/Historical%20Data%20Samples/DAILY%20TAQ/) and extracted into a local directory.
 
 > [!WARNING]
-> The NYSE TAQ files are large. Depending on your network bandwidth, downloading them can take a long time and can require tens of gigabytes of disk space. Consider passing `--size tiny` or `--size small` to `getPSVs.sh`.
+> The NYSE TAQ files are large. Depending on your network bandwidth, downloading them can take a long time and can require tens of gigabytes of disk space. Consider passing `--size tiny` or `--size small` to the scripts below.
 
-The utility script `getPSVs.sh` (in the `scripts` directory) automates the download and extraction process using `curl`, `gawk`, and `gunzip`. To download and unzip all available TAQ files to `/tmp/nysetaqpsv`:
+Two utility scripts in the `scripts` directory automate the process. Both take the same `--csvdir`, `--dates`, and `--size` options:
+
+   1. `downloadTAQ.sh` downloads the gzipped files using `curl -C` (which resumes interrupted downloads).
+   1. `preparePSVs.sh` decompresses the files with `gunzip`, removes the trailing `END` lines, adds the `.psv` extension, and filters the master and trade files to the `--size` symbol range with `gawk`.
+
+To download and prepare all available TAQ files in `/tmp/nysetaqpsv`:
 
 ```bash
 # Extract available dates from the NYSE FTP
 DATES=$(curl -s "https://ftp.nyse.com/Historical%20Data%20Samples/DAILY%20TAQ/" |  grep -oE '"EQY_US_ALL_TRADE_[0-9]{8}\.gz"' |  grep -oE '[0-9]{8}' |paste -sd, -)
-./scripts/getPSVs.sh --csvdir /tmp/nysetaqpsv --dates "$DATES"
+./scripts/downloadTAQ.sh --csvdir /tmp/nysetaqpsv --dates "$DATES"
+./scripts/preparePSVs.sh --csvdir /tmp/nysetaqpsv --dates "$DATES"
 ```
 
 To manage disk space and bandwidth, you can restrict the download scope by:
@@ -36,8 +42,18 @@ To manage disk space and bandwidth, you can restrict the download scope by:
 ```bash
 # Example: Download PSVs for only a single date
 DATES=$(curl -s https://ftp.nyse.com/Historical%20Data%20Samples/DAILY%20TAQ/| grep -oE 'EQY_US_ALL_TRADE_2[0-9]{7}' | grep -oE '2[0-9]{7}'|head -1)
-./scripts/getPSVs.sh --csvdir /tmp/nysetaqpsv --dates "$DATES" --size tiny
+./scripts/downloadTAQ.sh --csvdir /tmp/nysetaqpsv --dates "$DATES" --size tiny
+./scripts/preparePSVs.sh --csvdir /tmp/nysetaqpsv --dates "$DATES" --size tiny
 ```
+
+<details>
+<summary>Keeping the downloaded files for later use</summary>
+
+The NYSE FTP server keeps a given date's TAQ data for only a few months. If you use a date's data for benchmarking, save the gzipped files that `downloadTAQ.sh` fetched (for example, in a private S3 bucket) before you run `preparePSVs.sh`, which replaces them. To reuse them later, copy the `.gz` files into the `--csvdir` directory and run only `preparePSVs.sh`.
+
+If you can, download with the default `--size full`: one copy can then be prepared at any `--size`, whereas prepared PSV files are already filtered to a single size.
+
+</details>
 
 ### For streaming: sorting by time
 
