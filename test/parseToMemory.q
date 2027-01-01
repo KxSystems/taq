@@ -23,7 +23,7 @@ inMemoryChecks: {[(trade; quote; master; exnames)]
   ([nonEmpty: all 0 < count each (trade; quote; master; exnames);
     simpleSelect: 0 < count asc select sum size by exch: exnames ex from trade;
     asofJoin: 0 < count aj[`sym`time; trade; select sym, time, bid, ask from quote];
-    priceTypes: "fff" ~ (meta[trade][`price; `t]; meta[quote][`bid; `t]; meta[quote][`ask; `t])])
+    floatTypes: "ffff" ~ (meta[trade][`price; `t]; meta[trade][`size; `t]; meta[quote][`bid; `t]; meta[quote][`ask; `t])])
   }
 
 ///////////////////////////////////////////////////////////

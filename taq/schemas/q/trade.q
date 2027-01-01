@@ -3,7 +3,7 @@ trade: ([]
   ex: `char$();
   sym: `symbol$();
   cond: `symbol$();
-  size: `real$();
+  size: `float$();
   price: `float$();
   stop: `symbol$();
   corr: `short$();

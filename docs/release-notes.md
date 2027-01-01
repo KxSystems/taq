@@ -2,6 +2,16 @@
 
 _This document provides the version history of the KDB-X Taq Module, detailing released versions, fixes, and improvements._
 
+## 3.0.2
+
+**Release Date**: 2027-01-01
+
+### Fixes and Improvements
+
+- **NUC**: `size` of `trade` is `float` instead of `real`, in the parsed tables and in all schemas of `taq.schemas`. `real` cannot hold all fractional trade volumes exactly, and `sum` of a `real` column is also of type `real`, which loses many shares on a full day of data.
+- Databases created by earlier versions store this column as `real`. Convert or rebuild them before adding partitions created by this version.
+- The column takes twice the space in memory and on disk (before compression).
+
 ## 3.0.1
 
 **Release Date**: 2027-01-01

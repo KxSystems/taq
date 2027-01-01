@@ -16,7 +16,7 @@ columns:
   - name: cond
     type: symbol
   - name: size
-    type: real
+    type: float
   - name: price
     type: float
   - name: stop

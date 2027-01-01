@@ -3,7 +3,7 @@ trade: (
   ([name: "ex"; colType: "char"]);
   ([name: "sym"; colType: "symbol"]);
   ([name: "cond"; colType: "symbol"]);
-  ([name: "size"; colType: "real"]);
+  ([name: "size"; colType: "float"]);
   ([name: "price"; colType: "float"]);
   ([name: "stop"; colType: "symbol"]);
   ([name: "corr"; colType: "short"]);

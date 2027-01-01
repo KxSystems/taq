@@ -102,7 +102,7 @@ TRADESCHEMA: (!) . @[;0;`$] flip (
   ("Exchange";"C");
   ("Symbol";"*");
   ("Sale Condition";"S");
-  ("Trade Volume";"E");
+  ("Trade Volume";"F");
   ("Trade Price";"F");
   ("Trade Stop Stock Indicator";"S");
   ("Trade Correction Indicator";"H");
