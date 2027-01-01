@@ -4,7 +4,7 @@ trade: ([]
   sym: `symbol$();
   cond: `symbol$();
   size: `real$();
-  price: `real$();
+  price: `float$();
   stop: `symbol$();
   corr: `short$();
   seq: `int$();

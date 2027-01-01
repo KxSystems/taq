@@ -1,54 +1,101 @@
 #!/usr/bin/env bash
 
+# Sorts the PSV files in --csvdir by time and merges the quote files into one.
+# The split quote files are removed only after the merge is complete, so an
+# interrupted run can be repeated.
+
 set -euo pipefail
 
-script_dir=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=common.sh
-source "${script_dir}/common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-sort_by_time() {
-    local date="$1"
-    local f merged tmpdir
+require_commands head tail sort
 
-    f="${CSVDIR}/$(get_filename "EQY" "TRADE" "${date}")"
-    f="${f%.*}.psv"
-    echo "Sorting trade file by time: ${f}"
-    { head -n 1 "$f"; tail -n +2 "$f" | LC_ALL=C sort -t'|' -k1,1; } > "${f}.tmp" && mv "${f}.tmp" "$f"
+# Time is the first column. -s keeps the original (sequence) order of records
+# with the same time; without it, sort falls back to comparing whole lines.
+readonly SORT=(sort -s -t '|' -k '1,1')
 
-    merged="${CSVDIR}/EQY_US_ALL_BBO_${date}.psv"
-
-    # Collect the per-letter quote files via a glob (no `ls` parsing).
-    # [$LETTERS] is an intentional glob character class (e.g. [A-Z]), so it
-    # must stay unquoted; CSVDIR and date are quoted.
-    # shellcheck disable=SC2206
-    local quote_files=("${CSVDIR}"/SPLITS_US_ALL_BBO_[$LETTERS]_"${date}".psv)
-    if [[ ! -f "${quote_files[0]}" ]]; then
-        die "No quote files found for date ${date} in ${CSVDIR}" 1
-    fi
-
-    head -n 1 "${quote_files[0]}" > "$merged"
-    tmpdir=$(mktemp -d "${CSVDIR}/.tmp_XXXXXX")
-    for f in "${quote_files[@]}"; do
-        echo "Sorting quote file by time: ${f}"
-        tail -n +2 "$f" | LC_ALL=C sort -t'|' -k1,1 > "${tmpdir}/$(basename "$f")"
-        rm "$f"
-    done
-
-    echo "Merging quote files into: ${merged}"
-    LC_ALL=C sort -m -t'|' -k1,1 "${tmpdir}"/* >> "$merged"
-    rm -rf "$tmpdir"
+# Sorts a PSV file in place, keeping its header.
+sort_file() {
+  local file="$1"
+  TMPFILES+=("${file}.tmp")
+  {
+    head -n 1 "$file"
+    tail -n +2 "$file" | "${SORT[@]}"
+  } > "${file}.tmp"
+  mv "${file}.tmp" "$file"
 }
 
-echo "NYSE TAQ CSV resort by time started."
-start=$(date +%s)
-readonly start
+merge_quotes() {
+  local merged="$1"
+  shift
+  local file fd
+  local inputs=()
+
+  TMPFILES+=("${merged}.tmp")
+  # skip the headers without writing another copy of the files to disk
+  for file in "$@"; do
+    exec {fd}< <(tail -n +2 "$file")
+    inputs+=("/dev/fd/${fd}")
+  done
+  {
+    head -n 1 "$1"
+    # by default at most 16 files are merged at once, via temporary files
+    "${SORT[@]}" -m --batch-size=32 "${inputs[@]}"
+  } > "${merged}.tmp"
+  for file in "${inputs[@]}"; do
+    fd="${file##*/}"
+    exec {fd}<&-
+  done
+  mv "${merged}.tmp" "$merged"
+}
+
+sort_by_time() {
+  local date="$1"
+  local trade merged letter file
+  local quotes=() missing=()
+
+  trade="${CSVDIR}/$(get_basename EQY TRADE "$date").psv"
+  merged="${CSVDIR}/$(get_basename EQY BBO "$date").psv"
+  [[ -f "$trade" ]] || die "${trade} not found. Run preparePSVs.sh first."
+
+  for letter in "${LETTERARRAY[@]}"; do
+    file="${CSVDIR}/$(get_basename SPLITS "BBO_${letter}" "$date").psv"
+    if [[ -f "$file" ]]; then quotes+=("$file"); else missing+=("$letter"); fi
+  done
+
+  if ((${#quotes[@]} == 0)); then
+    [[ -f "$merged" ]] || die "No quote files found for date ${date} in ${CSVDIR}"
+  elif ((${#missing[@]} > 0)); then
+    # Overwriting the merged file could lose the quotes of the missing letters.
+    [[ ! -f "$merged" ]] \
+      || die "${merged} exists, but the quote files of these letters are missing: ${missing[*]}. Delete the merged file if it is not needed, or restore the missing files."
+    echo "WARNING: no quote file for letters: ${missing[*]}" >&2
+  fi
+
+  echo "Sorting trade file by time: ${trade}"
+  sort_file "$trade"
+
+  if ((${#quotes[@]} == 0)); then
+    echo "Quote files were already merged into ${merged}. Skipping."
+    return
+  fi
+
+  for file in "${quotes[@]}"; do
+    echo "Sorting quote file by time: ${file}"
+    sort_file "$file"
+  done
+
+  echo "Merging quote files into: ${merged}"
+  merge_quotes "$merged" "${quotes[@]}"
+  rm -f "${quotes[@]}"
+}
+
+echo "NYSE TAQ PSV sort by time started."
+[[ -d "$CSVDIR" ]] || die "Directory ${CSVDIR} does not exist"
 
 for date in "${DATEARRAY[@]}"; do
-    check_date "${date}"
-    sort_by_time "$date"
+  sort_by_time "$date"
 done
 
-end=$(date +%s)
-readonly end
-readonly duration=$((end - start))
-echo "TAQ data resort by time completed in ${duration} seconds."
+echo "TAQ data sort by time completed in ${SECONDS} seconds."

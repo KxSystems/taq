@@ -81,3 +81,5 @@ columns:
     type: boolean
   - name: tradedOnMIAX
     type: boolean
+  - name: tradedOn24X
+    type: boolean

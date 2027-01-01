@@ -90,6 +90,27 @@ t.mock[`tradeCount; sum count each rtMsgs[where `trade = rtMsgs[;1]; 2]];
 t.assertMatch[{tradeCount}; count expected`trade; ([name: "trade row count matches the time window"])];
 
 ///////////////////////////////////////////////////////////
+t.feature `streamToPubSubLetters;
+rtMsgs: ();
+streamToPubSub[psvdir; TESTDATE; rtPub; window, ([batchsize; letters: "Y-Y"; tbls: enlist `quote])];
+published: raze rtMsgs[;2];
+t.mock[`lettersOk; all "Y" = first each string published`sym];
+t.assertTrue[{lettersOk}; ([name: "only symbols of the requested letters published"])];
+t.mock[`publishedCount; count published];
+t.assertMatch[{publishedCount}; count select from expected[`quote] where sym like "Y*"; ([name: "quote row count matches"])];
+
+t.feature `streamToPubSubMissingQuoteFiles;
+rtMsgs: ();
+noQuotesDir: first system "mktemp -d";
+system "cp test/data/bytime/EQY_US_ALL_REF_MASTER_*.psv test/data/bytime/EQY_US_ALL_TRADE_*.psv ", noQuotesDir;
+error: @[{streamToPubSub[x; TESTDATE; rtPub]; "no error"}; noQuotesDir; ::];
+t.mock[`errorOk; error ~ "No quote files for date 2026.04.01 and letters A-Z in ", noQuotesDir];
+t.assertTrue[{errorOk}; ([name: "missing quote files"])];
+system "rm -rf ", noQuotesDir;
+t.mock[`nothingPublished; 0 = count rtMsgs];
+t.assertTrue[{nothingPublished}; ([name: "nothing published"])];
+
+///////////////////////////////////////////////////////////
 t.teardown[];
 r: t.getReport[];
 if[count f: select feature, name, status, actual: details@\:`actual from r where status<>`pass;

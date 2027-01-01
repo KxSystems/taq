@@ -37,4 +37,5 @@ master: (
   ([name: "effectiveDate"; colType: "date"]);
   ([name: "tradedOnLTSE"; colType: "boolean"]);
   ([name: "tradedOnMEMX"; colType: "boolean"]);
-  ([name: "tradedOnMIAX"; colType: "boolean"]))
+  ([name: "tradedOnMIAX"; colType: "boolean"]);
+  ([name: "tradedOn24X"; colType: "boolean"]))

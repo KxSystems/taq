@@ -18,7 +18,7 @@ columns:
   - name: size
     type: real
   - name: price
-    type: real
+    type: float
   - name: stop
     type: symbol
   - name: corr

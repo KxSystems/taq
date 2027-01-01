@@ -2,9 +2,9 @@ quote: (
   ([name: "time"; colType: "timespan"]);
   ([name: "ex"; colType: "char"]);
   ([name: "sym"; colType: "symbol"]);
-  ([name: "bid"; colType: "real"]);
+  ([name: "bid"; colType: "float"]);
   ([name: "bsize"; colType: "int"]);
-  ([name: "ask"; colType: "real"]);
+  ([name: "ask"; colType: "float"]);
   ([name: "asize"; colType: "int"]);
   ([name: "cond"; colType: "char"]);
   ([name: "seq"; colType: "int"]);

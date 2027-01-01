@@ -2,9 +2,9 @@ quote: ([]
   time: `timespan$();
   ex: `char$();
   sym: `symbol$();
-  bid: `real$();
+  bid: `float$();
   bsize: `int$();
-  ask: `real$();
+  ask: `float$();
   asize: `int$();
   cond: `char$();
   seq: `int$();

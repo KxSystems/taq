@@ -1,53 +1,80 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# SED_INPLACE, DATEARRAY, LETTERS and LETTERARRAY are consumed by the scripts
-# that source this file, so they read as "unused" here.
+# CSVDIR, DATEARRAY, LETTERS and LETTERARRAY are consumed by the scripts that
+# source this file, so they read as "unused" here.
 # shellcheck disable=SC2034
 
-script_dir=$(dirname "${BASH_SOURCE[0]}")
+# Argument parsing and cleanup shared by the scripts. This file is meant to be
+# sourced; it processes the arguments of the sourcing script.
+
 # shellcheck source=util.sh
-source "${script_dir}/util.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/util.sh"
 
-# BSD sed (macOS) requires an explicit empty string after -i; GNU sed does not accept it as a separate arg
-if [[ "$(uname -s)" == "Darwin" ]]; then
-    SED_INPLACE=(sed -i '')
-else
-    SED_INPLACE=(sed -i)
-fi
+# Byte-wise processing is all we need. It is faster than UTF-8 aware processing
+# and makes sort order and letter ranges independent of the user's locale.
+export LC_ALL=C
 
-# Default values for optional arguments
 CSVDIR=""
 DATES_RAW=""
 SIZE="full"
 
 usage() {
-    echo "Usage: $0 --csvdir <dir> --dates <date1,date2,...> [--size small|medium|large|xlarge|full]"
-    exit 1
+  echo "Usage: $0 --csvdir <dir> --dates <yyyymmdd1,yyyymmdd2,...> [--size tiny|small|medium|large|xlarge|full]"
 }
 
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --csvdir|-c)  CSVDIR="$2";    shift 2 ;;
-        --dates|-d)   DATES_RAW="$2"; shift 2 ;;
-        --size|-s)    SIZE="$2";      shift 2 ;;
-        *) echo "Unknown option: $1"; usage ;;
-    esac
+usage_error() {
+  echo "ERROR: $1" >&2
+  usage >&2
+  exit 1
+}
+
+while (($# > 0)); do
+  case "$1" in
+    --help|-h) usage; exit 0 ;;
+    --csvdir|-c|--dates|-d|--size|-s)
+      (($# > 1)) || usage_error "$1 requires a value"
+      case "$1" in
+        --csvdir|-c) CSVDIR="$2" ;;
+        --dates|-d)  DATES_RAW="$2" ;;
+        --size|-s)   SIZE="$2" ;;
+      esac
+      shift 2 ;;
+    *) usage_error "Unknown option: $1" ;;
+  esac
 done
 
-[[ -z "$CSVDIR" ]]    && { echo "Error: --csvdir is required"; usage; }
-[[ -z "$DATES_RAW" ]] && { echo "Error: --dates is required";  usage; }
+[[ -n "$CSVDIR" ]]    || usage_error "--csvdir is required"
+[[ -n "$DATES_RAW" ]] || usage_error "--dates is required"
 
+# Validate all dates before any of them is processed.
 IFS=',' read -r -a DATEARRAY <<< "$DATES_RAW"
-
-# get_letters is the single source of truth for the accepted SIZE values; it
-# prints the specifics via die, and usage() adds the invocation summary.
-LETTERS=$(get_letters "$SIZE") || usage
-
-# LETTERS is a "<start>-<end>" range, e.g. "A-Z". Expand it to an array of
-# single characters without eval by walking the character codes.
-IFS='-' read -r start_letter end_letter <<< "$LETTERS"
-LETTERARRAY=()
-for ((code = $(printf '%d' "'${start_letter}"); code <= $(printf '%d' "'${end_letter}"); code++)); do
-    printf -v letter '%b' "$(printf '\\%03o' "$code")"
-    LETTERARRAY+=("$letter")
+for date in "${DATEARRAY[@]}"; do
+  check_date "$date"
 done
+
+LETTERS=$(get_letters "$SIZE") || exit
+
+# Expand the range to an array of single letters.
+LETTERARRAY=()
+for letter in {A..Z}; do
+  # shellcheck disable=SC2053  # the right-hand side is a pattern on purpose
+  if [[ "$letter" == [$LETTERS] ]]; then LETTERARRAY+=("$letter"); fi
+done
+
+# Results are written to temporary files, which are renamed once complete. The
+# scripts register them here to have them removed if they fail or are stopped.
+TMPFILES=()
+
+cleanup() {
+  local pid
+  for pid in $(jobs -p); do
+    # stop the members of the job's pipeline too, not only its subshell
+    pkill -P "$pid" 2> /dev/null || true
+    kill "$pid" 2> /dev/null || true
+  done
+  wait
+  rm -f "${TMPFILES[@]}"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM

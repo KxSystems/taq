@@ -22,8 +22,10 @@ The module requires NYSE TAQ master, trade, and quote PSV files. These can be do
 
 Two utility scripts in the `scripts` directory automate the process. Both take the same `--csvdir`, `--dates`, and `--size` options:
 
-   1. `downloadTAQ.sh` downloads the gzipped files using `curl -C` (which resumes interrupted downloads).
-   1. `preparePSVs.sh` decompresses the files with `gunzip`, removes the trailing `END` lines, adds the `.psv` extension, and filters the master and trade files to the `--size` symbol range with `gawk`.
+   1. `downloadTAQ.sh` downloads the gzipped files using `curl -C` (which resumes interrupted downloads). It stops with an error if a file is not available.
+   1. `preparePSVs.sh` decompresses the files with `gunzip`, removes the trailing `END` lines, adds the `.psv` extension, and filters the master and trade files to the `--size` symbol range with `awk`. If it is interrupted, run it again. To switch to a larger `--size` later, delete the prepared master and trade files and download them again.
+
+The scripts require bash 4.4 or later. macOS ships an older version, so install a recent one there (for example, `brew install bash`).
 
 To download and prepare all available TAQ files in `/tmp/nysetaqpsv`:
 
@@ -57,7 +59,7 @@ If you can, download with the default `--size full`: one copy can then be prepar
 
 ### For streaming: sorting by time
 
-To stream NYSE TAQ data to TP or RT, input PSV files must be sorted by time. `./scripts/sort.sh` sorts trade and individual quote files using the [sort](https://man7.org/linux/man-pages/man1/sort.1.html) command, then merges the quote files into a single large file in linear time via `sort -m`.
+To stream NYSE TAQ data to TP or RT, input PSV files must be sorted by time. `./scripts/sort.sh` sorts trade and individual quote files using the [sort](https://man7.org/linux/man-pages/man1/sort.1.html) command, then merges the quote files into a single large file in linear time via `sort -m`. Records with the same time keep their original order. The individual quote files are removed once the merged file is complete. If the script is interrupted, run it again.
 
 > [!NOTE]
 > `sort` requires temporary disk space during sorting. If the default `/tmp` directory has insufficient space, set the `TMPDIR` environment variable to a directory with more space before running the script.
@@ -144,6 +146,9 @@ To load the `trade`, `quote`, `master` tables, and `exnames` dictionary for Octo
 ```
 
 The resulting `trade` and `quote` tables are sorted by `time` and carry a grouped attribute on `sym`, matching the layout of a typical RDB. Unlike the HDB tables produced by `parseToDisk`, in-memory tables don't include a `date` column.
+
+> [!TIP]
+> Parsing allocates temporary objects, and the module doesn't run garbage collection: that is your decision. To return unused memory to the operating system after a large load, consider calling [.Q.gc](https://code.kx.com/kdb-x/ref/dotq.html#gc-garbage-collect) once `parseToMemory` returns.
 
 ```q
 / Perform an as-of join (aj) between the in-memory trades and quotes
@@ -238,9 +243,9 @@ All three functions accept an optional dictionary as their last argument to cust
 
 | Key | Default | Description |
 | --- | ---: | --- |
-| `letters` | `"A-Z"` | Restricts ingestion to symbols whose first letter falls within the specified range (for example, `"K-N"`). |
+| `letters` | `"A-Z"` | Restricts ingestion to symbols whose first letter falls within the specified range (for example, `"K-N"`). Both ends are capital letters, in ascending order. |
 | `batchsize` | `10000000` | Number of bytes processed per chunk (minimum `500`). Set to `0` to read the entire file in one pass for faster throughput if RAM permits. For `streamToPubSub`, each chunk is published as one batch. |
-| `tbls` | ``` `master`trade`quote ``` | Tables to process. |
+| `tbls` | ``` `master`trade`quote ``` | Tables to process. If it includes `quote`, a quote file matching the date and `letters` must exist. |
 | `includetestsymbols` | `0b` | If `1b`, includes instruments flagged as test symbols in the `master` PSV. |
 | `logger` | logger created by `.logger.createLog[]` of the [KX log module](https://code.kx.com/kdb-x/modules/logging/overview.html) | Logger used for status updates during the ingestion process. |
 
@@ -248,8 +253,8 @@ All three functions accept an optional dictionary as their last argument to cust
 
 | Key | Default | Description |
 | --- | ---: | --- |
-| `compparam` | `([master: 0 0 0; trade: 0 0 0; quote: 0 0 0])`, that is, no compression | Table-specific compression settings for [.z.zd](https://code.kx.com/q/ref/dotz/#zzd-compressionencryption-defaults). Example: `([master: 0 0 0; trade: 17 2 6; quote: 17 2 6])`. Pass a dictionary of dictionaries to specify column-level compression. |
-| `linked` | `0b` | Set `1b` to add a linked column `master` to the `trade` and `quote` tables, linking via `sym` to the `master` table. |
+| `compparam` | `([master: 0 0 0; trade: 0 0 0; quote: 0 0 0])`, that is, no compression | Table-specific compression settings for [.z.zd](https://code.kx.com/q/ref/dotz/#zzd-compressionencryption-defaults). Example: `([master: 0 0 0; trade: 17 2 6; quote: 17 2 6])`. Pass a dictionary of dictionaries to specify column-level compression. The previous value of `.z.zd` is restored when `parseToDisk` returns. |
+| `linked` | `0b` | Set `1b` to add a linked column `master` to the `trade` and `quote` tables, linking via `sym` to the `master` table. Requires `master` in `tbls`. |
 
 ### parseToMemory extra parameters
 

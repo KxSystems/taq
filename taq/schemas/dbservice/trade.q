@@ -4,7 +4,7 @@ trade: (
   ([name: "sym"; colType: "symbol"]);
   ([name: "cond"; colType: "symbol"]);
   ([name: "size"; colType: "real"]);
-  ([name: "price"; colType: "real"]);
+  ([name: "price"; colType: "float"]);
   ([name: "stop"; colType: "symbol"]);
   ([name: "corr"; colType: "short"]);
   ([name: "seq"; colType: "int"]);

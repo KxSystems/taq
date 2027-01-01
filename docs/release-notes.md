@@ -2,6 +2,35 @@
 
 _This document provides the version history of the KDB-X Taq Module, detailing released versions, fixes, and improvements._
 
+## 3.0.0
+
+**Release Date**: 2027-01-01
+
+### Fixes and Improvements
+
+- **NUC**: `price` of `trade`, and `bid` and `ask` of `quote` are `float` instead of `real`, in the parsed tables and in all schemas of `taq.schemas`. `real` cannot hold all TAQ prices exactly: it loses cents on large prices and digits on sub-penny trade prices.
+- Databases created by earlier versions store these columns as `real`. Convert or rebuild them before adding partitions created by this version.
+- These columns take twice the space in memory and on disk (before compression).
+- New `master` column `tradedOn24X`. It was silently dropped before. It is `0b` for PSV files without the `TradedOn24X` field.
+- Bug fix: `parseToDisk` failed after writing the data when `tbls` excluded `trade` or `quote`.
+- **NUC**: if `quote` is in `tbls` (the default) and no quote file matches the date and `letters`, an error is raised before anything is loaded or published. Previously `parseToMemory` and `parseToDisk` failed with an unclear error and `streamToPubSub` published no quotes.
+- **NUC**: `parseToDisk` rejects `linked:1b` if `master` is not in `tbls`.
+- Bug fix: with quotes merged into one file (`EQY_US_ALL_BBO_*.psv`, as produced by `sort.sh`), the `letters` option was not applied to quotes. Quotes of other letters, including test symbols, were loaded or published.
+- Bug fix: batch processing (`batchsize` other than `0`) lost the first data row of the second batch when the first batch contained only the header, or all its records were filtered out.
+- Bug fix: after a failed `parseToMemory` call, the next call returned the rows loaded before the failure in addition to its own.
+- Bug fix: `parseToDisk` left the compression setting `.z.zd` changed. It now restores the previous value.
+- **NUC**: a negative `batchsize` and a `letters` value that is not an ascending range of capital letters are rejected.
+- **NUC**: `parseToMemory` no longer runs garbage collection. Call `.Q.gc[]` after it if you want unused memory returned to the operating system.
+- Scripts:
+  - Bug fix: `sort.sh` did not keep the original order of records with the same time. Sort your data again if you depend on this order, for example in as-of joins.
+  - Bug fix: running `preparePSVs.sh` or `sort.sh` again after a failed or interrupted run could silently lose data.
+  - Bug fix: `sort.sh` and `preparePSVs.sh` ignored some errors, for example a full disk.
+  - Bug fix: `downloadTAQ.sh` saved HTTP error pages as data files. It now stops with an error.
+  - Bug fix: `preparePSVs.sh` removed the last line even if it was not an `END` line.
+  - **NUC**: `preparePSVs.sh` stops with an error if the existing trade or master file was prepared with a smaller `--size`. Previously the result was incomplete.
+  - The scripts check that bash is 4.4 or later. `preparePSVs.sh` no longer requires `gawk`.
+  - New option `--help`.
+
 ## 2.1.0
 
 **Release Date**: 2026-10-22

@@ -1,87 +1,113 @@
 #!/usr/bin/env bash
 
 # Turns the gzipped NYSE TAQ files in --csvdir (fetched by downloadTAQ.sh or
-# copied from elsewhere, e.g. an S3 bucket) into PSV files.
-
-# '$d' below is a sed script (delete the last line), not a shell variable, so
-# it is intentionally single-quoted.
-# shellcheck disable=SC2016
+# copied from elsewhere, e.g. an S3 bucket) into PSV files. Each .gz file is
+# removed once its PSV file is complete, so an interrupted run can be repeated.
 
 set -euo pipefail
 
-script_dir=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=common.sh
-source "${script_dir}/common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-# gawk is required for the in-place letter filtering (`gawk -i inplace`); the
-# default macOS awk does not support it.
-require_commands gunzip gawk
+require_commands gunzip sed awk
+
+# Keeps the header and the rows whose Symbol (column $1) is in the --size range.
+filter_letters() {
+  awk -F'|' -v col="$1" -v pat="^[${LETTERS}]" 'NR == 1 || $col ~ pat'
+}
+
+# Converts one file. symcol is the position of the Symbol column, or 0 if all
+# rows are needed.
+convert_file() {
+  local path="$1" symcol="$2"
+  local filter=(cat) unzip=(gunzip -c "${path}.gz")
+
+  # Without a .gz file, the unzipped file is the source.
+  if [[ ! -f "${path}.gz" ]]; then unzip=(cat "$path"); fi
+  if ((symcol > 0)) && [[ "$LETTERS" != "A-Z" ]]; then filter=(filter_letters "$symcol"); fi
+
+  # the last line of the original files starts with END, it is not a record
+  "${unzip[@]}" | sed -e '${' -e '/^END/d' -e '}' | "${filter[@]}" > "${path}.psv.tmp"
+  mv "${path}.psv.tmp" "${path}.psv"
+  rm -f "${path}.gz" "$path"
+}
+
+# A PSV file from a previous run may have been filtered to a different --size.
+# Restricts it to the current range; fails if it was prepared for a smaller one.
+# All ranges end with Z, so it is enough to look for the first letter.
+refilter_file() {
+  local path="$1" symcol="$2"
+  local first="${LETTERARRAY[0]}" rc=0
+
+  if [[ "$LETTERS" == "A-Z" ]]; then
+    awk -F'|' -v col="$symcol" -v first="$first" '
+      NR > 1 && substr($col, 1, 1) == first { found = 1; exit }
+      END { exit found ? 0 : 3 }' "${path}.psv" || rc=$?
+  else
+    TMPFILES+=("${path}.psv.tmp")
+    awk -F'|' -v col="$symcol" -v first="$first" -v pat="^[${LETTERS}]" '
+      NR == 1 { print; next }
+      $col ~ pat { print; if (substr($col, 1, 1) == first) found = 1 }
+      END { exit found ? 0 : 3 }' "${path}.psv" > "${path}.psv.tmp" || rc=$?
+  fi
+
+  if ((rc == 3)); then
+    die "${path}.psv has no symbol starting with ${first}, it was probably prepared with a smaller --size. Delete it, then run downloadTAQ.sh and preparePSVs.sh again."
+  elif ((rc != 0)); then
+    die "Filtering ${path}.psv failed"
+  fi
+  if [[ "$LETTERS" != "A-Z" ]]; then mv "${path}.psv.tmp" "${path}.psv"; fi
+}
 
 prepare_PSVs() {
   local date="$1"
-  local letter fname tfname mfname letters pid
-  local fnames=() gunzip_pids=()
+  local letter path pid trade master
+  local paths=() pids=()
+  local -A symcol=()
 
   echo "Preparing PSV files for date ${date}"
-  [[ -d "${CSVDIR}" ]] || die "Directory ${CSVDIR} does not exist" 1
-  pushd "${CSVDIR}" > /dev/null
 
+  trade="${CSVDIR}/$(get_basename EQY TRADE "$date")"
+  master="${CSVDIR}/$(get_basename EQY REF_MASTER "$date")"
+  symcol["$trade"]=3
+  symcol["$master"]=1
   for letter in "${LETTERARRAY[@]}"; do
-    fnames+=("$(get_filename "SPLITS" "BBO_${letter}" "${date}")")
+    paths+=("${CSVDIR}/$(get_basename SPLITS "BBO_${letter}" "$date")")
   done
-  tfname=$(get_filename "EQY" "TRADE" "${date}")
-  mfname=$(get_filename "EQY" "REF_MASTER" "${date}")
-  fnames+=("${tfname}" "${mfname}")
+  paths+=("$trade" "$master")
 
-  for fname in "${fnames[@]}"; do
-    if [[ -f "${fname%.*}" || -f "${fname%.*}.psv" ]]; then
-      echo "${fname} was already unzipped. Skipping."
-    elif [[ -f "${fname}" ]]; then
-      echo "Unzipping ${fname} in the background"
-      gunzip "${fname}" &
-      gunzip_pids+=("$!")
+  # Check everything before starting any work. gunzip removes the .gz file when
+  # it is done, hence an unzipped file without a .gz file is complete.
+  for path in "${paths[@]}"; do
+    [[ -f "${path}.psv" || -f "${path}.gz" || -f "$path" ]] \
+      || die "${path}.gz not found. Run downloadTAQ.sh first."
+  done
+
+  for path in "${paths[@]}"; do
+    if [[ ! -f "${path}.psv" ]]; then
+      echo "Converting ${path} in the background"
+      TMPFILES+=("${path}.psv.tmp")
+      convert_file "$path" "${symcol[$path]:-0}" &
+      pids+=("$!")
+    elif [[ -n "${symcol[$path]:-}" ]]; then
+      echo "${path}.psv already exists. Checking its symbol range."
+      refilter_file "$path" "${symcol[$path]}"
     else
-      die "${fname} not found in ${CSVDIR}. Run downloadTAQ.sh first." 1
+      echo "${path}.psv already exists. Skipping."
     fi
   done
 
-  # A bare `wait` always returns 0, so a failed background gunzip would slip
-  # past `set -e`; wait on each PID individually and abort on any failure.
-  for pid in "${gunzip_pids[@]}"; do
-    wait "${pid}" || die "A background gunzip failed while preparing ${date}" 1
+  # A bare `wait` always returns 0, so wait for each job individually.
+  for pid in "${pids[@]}"; do
+    wait "$pid" || die "A background conversion failed while preparing ${date}"
   done
-
-  # TODO: add check if last line starts with 'END'
-  # Only freshly unzipped files lack the .psv extension; skip any that already
-  # have a .psv from a previous run.
-  echo "Removing last lines and adding proper extension"
-  for fname in "${fnames[@]}"; do
-    [[ -f "${fname%.*}" ]] && "${SED_INPLACE[@]}" '$d' "${fname%.*}" && mv "${fname%.*}" "${fname%.*}.psv"
-  done
-
-  letters=$(IFS=''; printf '%s' "${LETTERARRAY[@]}")
-  if [[ ${#letters} -lt 26 ]]; then
-    echo "Filtering master file for letters ${letters}"
-    # in master file the Symbol is the first column
-    gawk -i inplace -F'|' -v pat="^[$letters]" 'NR==1 || substr($1,1,1) ~ pat' "${mfname%.*}.psv"
-    # in trade file the Symbol is the third column
-    echo "Filtering trade file for letters ${letters}"
-    gawk -i inplace -F'|' -v pat="^[$letters]" 'NR==1 || substr($3,1,1) ~ pat' "${tfname%.*}.psv"
-  fi
-
-  popd > /dev/null
 }
 
 echo "NYSE TAQ PSV preparation started."
-start=$(date +%s)
-readonly start
+[[ -d "$CSVDIR" ]] || die "Directory ${CSVDIR} does not exist"
 
 for date in "${DATEARRAY[@]}"; do
-  check_date "${date}"
-  prepare_PSVs "${date}"
+  prepare_PSVs "$date"
 done
 
-end=$(date +%s)
-readonly end
-readonly duration=$((end - start))
-echo "TAQ PSV preparation completed in ${duration} seconds."
+echo "TAQ PSV preparation completed in ${SECONDS} seconds."

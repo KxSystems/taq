@@ -5,50 +5,53 @@
 
 set -euo pipefail
 
-script_dir=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=common.sh
-source "${script_dir}/common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 readonly URLPREFIX="https://ftp.nyse.com/Historical%20Data%20Samples/DAILY%20TAQ/"
 
 require_commands curl
 
+download_file() {
+  local fname="$1"
+  local http_code rc=0
+
+  # -C - resumes an interrupted download of a partial .gz file
+  http_code=$(curl --fail --location --retry 3 -C - --output "${CSVDIR}/${fname}" \
+    --write-out '%{http_code}' "${URLPREFIX}${fname}") || rc=$?
+
+  # 416 (range not satisfiable): there is nothing left to resume
+  if ((rc != 0)) && [[ "$http_code" != 416 ]]; then
+    die "Downloading ${URLPREFIX}${fname} failed (curl exit code ${rc}, HTTP status ${http_code})"
+  fi
+}
+
 download_TAQ() {
   local date="$1"
-  local letter fname
-  local fnames=()
+  local letter base
+  local bases=()
 
   echo "Downloading gzipped TAQ files for date ${date}"
-  mkdir -p "${CSVDIR}"
-  pushd "${CSVDIR}" > /dev/null
 
   for letter in "${LETTERARRAY[@]}"; do
-    fnames+=("$(get_filename "SPLITS" "BBO_${letter}" "${date}")")
+    bases+=("$(get_basename SPLITS "BBO_${letter}" "$date")")
   done
-  fnames+=("$(get_filename "EQY" "TRADE" "${date}")" "$(get_filename "EQY" "REF_MASTER" "${date}")")
+  bases+=("$(get_basename EQY TRADE "$date")" "$(get_basename EQY REF_MASTER "$date")")
 
-  for fname in "${fnames[@]}"; do
-    if [[ -f "${fname%.*}" || -f "${fname%.*}.psv" ]]; then
-      echo "${fname} was already downloaded and unzipped. Skipping download."
+  for base in "${bases[@]}"; do
+    if [[ -f "${CSVDIR}/${base}" || -f "${CSVDIR}/${base}.psv" ]]; then
+      echo "${base}.gz was already downloaded and unzipped. Skipping download."
     else
-      # -C - resumes an interrupted download of a partial .gz file
-      curl -C - -O "${URLPREFIX}${fname}"
+      download_file "${base}.gz"
     fi
   done
-
-  popd > /dev/null
 }
 
 echo "NYSE TAQ download started."
-start=$(date +%s)
-readonly start
+mkdir -p "$CSVDIR"
 
 for date in "${DATEARRAY[@]}"; do
-  check_date "${date}"
-  download_TAQ "${date}"
+  download_TAQ "$date"
 done
 
-end=$(date +%s)
-readonly end
-readonly duration=$((end - start))
-echo "TAQ download completed in ${duration} seconds."
+echo "TAQ download completed in ${SECONDS} seconds."

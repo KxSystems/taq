@@ -66,6 +66,56 @@ persistTest[`parseToDiskLinked; ([linked: 1b]); {[dbdir] ([
   tradeLinkedSelect: 0 < count @[{select master.description, price from trade}; ::; ()];
   quoteLinkedSelect: 0 < count @[{select master.description, ask, bid from quote}; ::; ()]])}];
 
+t.feature `parseToDiskBatchSizeInvariance;
+/ loads with the given batch size and returns the persisted trade and quote tables
+persisted: {[batchsize]
+  dbdir: testdir, "/batch", string batchsize;
+  parseToDisk["test/data/bysym"; TESTDATE; dbdir; ([batchsize])];
+  .Q.lo[`$dbdir; 0b; 0b];
+  res: {value flip 0!?[x; (); 0b; ()]} each `trade`quote;
+  res: {@[x; where 20h <= type each x; value]} each res; / de-enumerate, each database has its own sym file
+  system "rm -rf ", dbdir;
+  res};
+full: persisted 0;
+assertChecks (`$"batchsize",/: string sizes)!full ~/: persisted each sizes: 500 1000 10000000;
+
+t.feature `parseToDiskRestoresCompression;
+/ .z.zd must be left as it was, whether it was set or not and whether the load succeeds or fails
+zdIsSet: {`zd in key `.z};
+dbdir: testdir, "/zdUnset";
+parseToDisk["test/data/bysym"; TESTDATE; dbdir; ([compparam: ([master: 17 2 6; trade: 17 2 6; quote: 17 2 6])])];
+unsetKept: not zdIsSet[];
+system "rm -rf ", dbdir;
+.z.zd: 17 1 0;
+parseToDisk["test/data/bysym"; TESTDATE; dbdir];
+valueKept: 17 1 0 ~ .z.zd;
+system "rm -rf ", dbdir;
+failed: @[{parseToDisk["test/data/doesnotexist"; TESTDATE; x]; 0b}; dbdir; {1b}];
+assertChecks ([unsetStaysUnset: unsetKept; valueRestored: valueKept; restoredOnFailure: failed and 17 1 0 ~ .z.zd]);
+system "x .z.zd";
+system "rm -rf ", dbdir;
+
+t.feature `parseToDiskSelectedTables;
+/ persists the given tables and returns whether exactly those were written
+written: {[tbls]
+  dbdir: testdir, "/tbls", "_" sv string tbls;
+  parseToDisk["test/data/bysym"; TESTDATE; dbdir; ([tbls])];
+  res: asc[tbls] ~ asc key[hsym `$dbdir, "/", string TESTDATE];
+  system "rm -rf ", dbdir;
+  res};
+selections: (enlist `master; enlist `trade; enlist `quote; `master`trade; `master`quote; `trade`quote);
+assertChecks (`$"_" sv/: string selections)!written each selections;
+
+t.feature `parseToDiskFailsBeforeWriting;
+dbdir: testdir, "/failEarly";
+errorOf: {[params] @[{parseToDisk["test/data/bysym"; TESTDATE; dbdir; x]; "no error"}; params; ::]};
+noQuotes: errorOf ([letters: "A-A"]);
+noMaster: errorOf ([linked: 1b; tbls: `trade`quote]);
+assertChecks ([missingQuoteFiles: noQuotes ~ "No quote files for date 2026.04.01 and letters A-A in test/data/bysym";
+  linkedWithoutMaster: noMaster ~ "linked requires master in tbls";
+  nothingWritten: () ~ key hsym `$dbdir]);
+system "rm -rf ", dbdir;
+
 ///////////////////////////////////////////////////////////
 t.teardown[];
 r: t.getReport[];

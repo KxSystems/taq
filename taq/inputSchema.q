@@ -38,7 +38,8 @@ MASTERSCHEMA: ([
   Effective_Date:"D";
   TradedOnLTSE:"B";
   TradedOnMEMX:"B";
-  TradedOnMIAX:"B"
+  TradedOnMIAX:"B";
+  TradedOn24X:"B"
   ])
 
 MASTERRENAME: ([
@@ -80,7 +81,8 @@ MASTERRENAME: ([
     Effective_Date: `effectiveDate;
     TradedOnLTSE: `tradedOnLTSE;
     TradedOnMEMX: `tradedOnMEMX;
-    TradedOnMIAX: `tradedOnMIAX
+    TradedOnMIAX: `tradedOnMIAX;
+    TradedOn24X: `tradedOn24X
   ])
 
 / Exchange ID to Exchange name mapping
@@ -101,7 +103,7 @@ TRADESCHEMA: (!) . @[;0;`$] flip (
   ("Symbol";"*");
   ("Sale Condition";"S");
   ("Trade Volume";"E");
-  ("Trade Price";"E");
+  ("Trade Price";"F");
   ("Trade Stop Stock Indicator";"S");
   ("Trade Correction Indicator";"H");
   ("Sequence Number";"I");
@@ -137,9 +139,9 @@ QUOTESCHEMA: ([
   Time:"N";
   Exchange:"C";
   Symbol:"*";
-  Bid_Price:"E";
+  Bid_Price:"F";
   Bid_Size:"I";
-  Offer_Price:"E";
+  Offer_Price:"F";
   Offer_Size:"I";
   Quote_Condition:"C";
   Sequence_Number:"I";

@@ -14,11 +14,11 @@ columns:
     attrMem: grouped
     attrDisk: parted
   - name: bid
-    type: real
+    type: float
   - name: bsize
     type: int
   - name: ask
-    type: real
+    type: float
   - name: asize
     type: int
   - name: cond

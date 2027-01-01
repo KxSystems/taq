@@ -37,5 +37,6 @@ master: ([]
   effectiveDate: `date$();
   tradedOnLTSE: `boolean$();
   tradedOnMEMX: `boolean$();
-  tradedOnMIAX: `boolean$()
+  tradedOnMIAX: `boolean$();
+  tradedOn24X: `boolean$()
   )
