@@ -2,6 +2,14 @@
 
 _This document provides the version history of the KDB-X Taq Module, detailing released versions, fixes, and improvements._
 
+## 3.0.1
+
+**Release Date**: 2027-01-01
+
+### Fixes and Improvements
+
+- Bug fix: `downloadTAQ.sh` and `preparePSVs.sh` failed if NYSE had not published the quote file of a letter. The letter is now skipped with a warning. The trade and master files, and at least one quote file, are still required.
+
 ## 3.0.0
 
 **Release Date**: 2027-01-01

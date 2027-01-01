@@ -22,8 +22,8 @@ The module requires NYSE TAQ master, trade, and quote PSV files. These can be do
 
 Two utility scripts in the `scripts` directory automate the process. Both take the same `--csvdir`, `--dates`, and `--size` options:
 
-   1. `downloadTAQ.sh` downloads the gzipped files using `curl -C` (which resumes interrupted downloads). It stops with an error if a file is not available.
-   1. `preparePSVs.sh` decompresses the files with `gunzip`, removes the trailing `END` lines, adds the `.psv` extension, and filters the master and trade files to the `--size` symbol range with `awk`. If it is interrupted, run it again. To switch to a larger `--size` later, delete the prepared master and trade files and download them again.
+   1. `downloadTAQ.sh` downloads the gzipped files using `curl -C` (which resumes interrupted downloads). NYSE occasionally does not publish the quote file of a letter: such a file is skipped with a warning. The script stops with an error if the trade or master file, or every requested quote file, is not available, or if a download fails for any other reason.
+   1. `preparePSVs.sh` decompresses the files with `gunzip`, removes the trailing `END` lines, adds the `.psv` extension, and filters the master and trade files to the `--size` symbol range with `awk`. It warns about letters without a quote file; their symbols have trades and master records but no quotes. If it is interrupted, run it again. To switch to a larger `--size` later, delete the prepared master and trade files and download them again.
 
 The scripts require bash 4.4 or later. macOS ships an older version, so install a recent one there (for example, `brew install bash`).
 

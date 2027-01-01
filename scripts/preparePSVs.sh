@@ -3,6 +3,7 @@
 # Turns the gzipped NYSE TAQ files in --csvdir (fetched by downloadTAQ.sh or
 # copied from elsewhere, e.g. an S3 bucket) into PSV files. Each .gz file is
 # removed once its PSV file is complete, so an interrupted run can be repeated.
+# Missing quote files of some letters are skipped with a warning.
 
 set -euo pipefail
 
@@ -59,10 +60,15 @@ refilter_file() {
   if [[ "$LETTERS" != "A-Z" ]]; then mv "${path}.psv.tmp" "${path}.psv"; fi
 }
 
+# True if the file is there in any of the forms it can be converted from.
+is_available() {
+  [[ -f "$1.psv" || -f "$1.gz" || -f "$1" ]]
+}
+
 prepare_PSVs() {
   local date="$1"
   local letter path pid trade master
-  local paths=() pids=()
+  local paths=() pids=() missing=()
   local -A symcol=()
 
   echo "Preparing PSV files for date ${date}"
@@ -71,17 +77,21 @@ prepare_PSVs() {
   master="${CSVDIR}/$(get_basename EQY REF_MASTER "$date")"
   symcol["$trade"]=3
   symcol["$master"]=1
-  for letter in "${LETTERARRAY[@]}"; do
-    paths+=("${CSVDIR}/$(get_basename SPLITS "BBO_${letter}" "$date")")
-  done
-  paths+=("$trade" "$master")
-
   # Check everything before starting any work. gunzip removes the .gz file when
   # it is done, hence an unzipped file without a .gz file is complete.
-  for path in "${paths[@]}"; do
-    [[ -f "${path}.psv" || -f "${path}.gz" || -f "$path" ]] \
-      || die "${path}.gz not found. Run downloadTAQ.sh first."
+  for letter in "${LETTERARRAY[@]}"; do
+    path="${CSVDIR}/$(get_basename SPLITS "BBO_${letter}" "$date")"
+    if is_available "$path"; then paths+=("$path"); else missing+=("$letter"); fi
   done
+  ((${#paths[@]} > 0)) \
+    || die "No quote files found for date ${date} in ${CSVDIR}. Run downloadTAQ.sh first."
+  for path in "$trade" "$master"; do
+    is_available "$path" || die "${path}.gz not found. Run downloadTAQ.sh first."
+    paths+=("$path")
+  done
+  if ((${#missing[@]} > 0)); then
+    echo "WARNING: no quote file for letters: ${missing[*]}" >&2
+  fi
 
   for path in "${paths[@]}"; do
     if [[ ! -f "${path}.psv" ]]; then

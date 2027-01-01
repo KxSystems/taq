@@ -6,7 +6,7 @@ namespace: kx.taq
 
 source:
   repo: https://github.com/KxSystems/taq
-  version: 3.0.0
+  version: 3.0.1
   path: .
 
 license: Apache-2.0

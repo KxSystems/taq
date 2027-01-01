@@ -106,6 +106,16 @@ run preparePSVs.sh -c data -d "$DATE" -s small
 check "manually unzipped file is accepted" "0 3" "$rc $(rows "data/${BBO}_Y_${DATE}.psv")"
 
 new_data
+rm "data/${BBO}_Y_${DATE}.gz"
+run preparePSVs.sh -c data -d "$DATE" -s small
+check "missing quote file gives a warning" "0 1 9" "$rc $(grep -c 'WARNING: no quote file for letters: Y' log) $(rows "data/${TRADE}.psv")"
+
+new_data
+rm data/"${BBO}"_*
+run preparePSVs.sh -c data -d "$DATE" -s small
+check "no quote file at all is an error" "1 0" "$rc $(find data -name '*.psv*' | wc -l | tr -d ' ')"
+
+new_data
 rm "data/${MASTER}.gz"
 run preparePSVs.sh -c data -d "$DATE" -s small
 check "missing file is reported before any work" "1 0" "$rc $(find data -name '*.psv*' | wc -l | tr -d ' ')"
@@ -209,9 +219,25 @@ check "download succeeds" "0 3" "$rc $(find data/new -name '*.gz' | wc -l | tr -
 stub_curl 'printf 416; exit 22'
 run downloadTAQ.sh -c data/new -d "$DATE" -s tiny
 check "complete download can be repeated" 0 "$rc"
-stub_curl 'printf 404; exit 22'
+stub_curl 'printf 503; exit 22'
 run downloadTAQ.sh -c data/new -d "$DATE" -s tiny
 check "HTTP error is reported" 1 "$rc"
+stub_curl 'printf 404; exit 22'
+run downloadTAQ.sh -c data/new -d "$DATE" -s tiny
+check "local files are kept if the server no longer has them" 1 "$(grep -c 'keeping the local file' log)"
+
+# the server lacks the files whose name matches $MISSING
+# shellcheck disable=SC2016
+stub_curl 'if [[ "$out" == *$MISSING* ]]; then printf 404; exit 22; fi; echo content > "$out"; printf 200'
+export MISSING=BBO_Y
+run downloadTAQ.sh -c data/gap -d "$DATE" -s small
+check "missing quote file is skipped" "0 4 1" "$rc $(find data/gap -name '*.gz' | wc -l | tr -d ' ') $(grep -c 'WARNING: the server has no quote file.*: Y$' log)"
+for MISSING in BBO_ TRADE REF_MASTER; do
+  rm -rf data/gap
+  run downloadTAQ.sh -c data/gap -d "$DATE" -s small
+  check "missing ${MISSING} files are an error" 1 "$rc"
+done
+unset MISSING
 
 ### static analysis
 if command -v shellcheck > /dev/null 2>&1; then
