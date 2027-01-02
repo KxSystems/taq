@@ -1,6 +1,6 @@
 / Table master: EQY_US_ALL_REF_MASTER_*.csv
 MASTERSCHEMA: ([
-  Symbol:"*";
+  Symbol:"S";
   Security_Description:"*";
   CUSIP:"S";
   Security_Type:"S";
@@ -100,7 +100,7 @@ EXNAMES: (raze string key EXNAMES)!value EXNAMES
 TRADESCHEMA: (!) . @[;0;`$] flip (
   ("Time";"N");
   ("Exchange";"C");
-  ("Symbol";"*");
+  ("Symbol";"S");
   ("Sale Condition";"S");
   ("Trade Volume";"F");
   ("Trade Price";"F");
@@ -138,7 +138,7 @@ TRADERENAME: (!) . @[;0;`$] flip (
 QUOTESCHEMA: ([
   Time:"N";
   Exchange:"C";
-  Symbol:"*";
+  Symbol:"S";
   Bid_Price:"F";
   Bid_Size:"I";
   Offer_Price:"F";

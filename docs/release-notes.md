@@ -2,6 +2,15 @@
 
 _This document provides the version history of the KDB-X Taq Module, detailing released versions, fixes, and improvements._
 
+## 3.1.0
+
+**Release Date**: 2027-01-02
+
+### Fixes and Improvements
+
+- Faster parsing: the `Symbol` field is parsed as symbol instead of string, and only its distinct values are converted. Parsing into memory with multiple threads takes about 30% less time.
+- Leading and trailing spaces of `Symbol` are now dropped, they used to be replaced by dots. NYSE files are not known to contain such values.
+
 ## 3.0.3
 
 **Release Date**: 2027-01-02

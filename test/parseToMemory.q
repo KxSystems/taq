@@ -43,6 +43,14 @@ assertChecks inMemoryChecks parseToMemory["test/data/bysym"; TESTDATE];
 t.feature `parseToMemoryLetters;
 assertChecks inMemoryChecks parseToMemory["test/data/bysym"; TESTDATE; ([letters:"X-Y"])];
 
+/ a space in a symbol, as in "ZEOW W", becomes a dot
+assertChecks {[(trade; quote; master; exnames)]
+  syms: (exec distinct sym from trade), (exec distinct sym from quote), exec sym from master;
+  ([symbolType: 11 11 11h ~ type each (trade `sym; quote `sym; (0!master) `sym);
+    noSpace: not any syms like "* *";
+    dotted: `ZEOW.W in syms])
+  } parseToMemory["test/data/bysym"; TESTDATE];
+
 t.feature `parseToMemoryNoBatching;
 assertChecks inMemoryChecks parseToMemory["test/data/bysym"; TESTDATE; ([batchsize: 0])];
 
