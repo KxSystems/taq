@@ -2,6 +2,15 @@
 
 _This document provides the version history of the KDB-X Taq Module, detailing released versions, fixes, and improvements._
 
+## 3.0.3
+
+**Release Date**: 2027-01-02
+
+### Fixes and Improvements
+
+- Fixing log messages
+- Increasing default batch size
+
 ## 3.0.2
 
 **Release Date**: 2027-01-01

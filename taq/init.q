@@ -16,7 +16,7 @@
 
 os: use`os;
 
-DEFAULTS_COMMON: ([letters:"A-Z"; includetestsymbols: 0b; batchsize: 10*1000*1000; tbls: `trade`quote`master])
+DEFAULTS_COMMON: ([letters:"A-Z"; includetestsymbols: 0b; batchsize: 50*1000*1000; tbls: `trade`quote`master])
 DEFAULTS_DISK: ([compparam: `master`quote`trade!3#enlist 3#0i; linked:0b])
 DEFAULTS_MEMORY: ([symattr: `g; sortcols: `time])
 DEFAULTS_PUBSUB: ([starttime: 0D04:00; endtime: 0Wn; updFn: `.u.upd])
@@ -74,10 +74,10 @@ process: {[fileName:`s; (schema; conv); postparse; batchsize: `j; logger; saveDo
     ]; [
     logger[`info] "  Parsing and converting in one go";
     t: parseAndConvert[fileName; schema; conv; logger];
-    logger[`info] "  Enumerating and saving ", string[count t], " rows";
+    logger[`info] "  Postprocessing ", string[count t], " rows";
     postparse[t; saveDotD]]
     ];
-  logger[`info] "  Data successfully persisted";
+  logger[`info] "  Data successfully processed";
   }
 
 processParamsCommon: {[params; paramNr: `j; defaults]
@@ -200,9 +200,20 @@ clearAccumulators: {[]
   delete master from .z.M;
   }
 
+/ logs at debug level (if the logger supports it) that rows are about to be appended to a table
+logInsert: {[logger; tableName:`s; t]
+  if[`debug in key logger; logger[`debug] "Inserting ", string[count t], " rows into ", string tableName]}
+
 loadToMemory: {[src; date; p; logger]
   preparse: `master`trade`quote!3#(::);
-  postparse: ([master: {[t;] master,:: t}; trade: {[t;] trade,:: t}; quote: {[t;] quote,:: t}]);
+    / `t insert (unqualified) would create the table in the root namespace, so the name is qualified with the module namespace
+  insertWithLog: {[logger; tableName:`s; t; dontcare]
+    logInsert[logger; tableName; t];
+    (` sv .z.M, tableName) insert t};
+  postparse: ([
+    master: insertWithLog[logger; `master];
+    trade: insertWithLog[logger; `trade];
+    quote: insertWithLog[logger; `quote]]);
 
   parsePSVs[src; date; p; preparse; postparse; logger];
 
